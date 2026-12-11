@@ -1,6 +1,37 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  const SUPABASE_URL = "https://pfexyfxjnfkrgncqiptv.supabase.co/rest/v1/";
+  const SUPABASE_ANON_KEY = "sb_publishable_qh7g4jojkKD-6qJu3cwhMg_9zM1JCyF";
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  // Получить общее число отправленных лучиков
+  async function getTotalRays() {
+    const { count, error } = await db
+      .from("rays")
+      .select("*", { count: "exact", head: true });
+    return error ? 0 : (count ?? 0);
+  }
+
+  // Сохранить новый лучик и получить его id для ссылки другу
+  async function sendRay({ senderName, recipientName, message, starStyle }) {
+    const { data, error } = await db
+      .from("rays")
+      .insert({
+        sender_name: senderName || null,
+        recipient_name: recipientName || null,
+        message,
+        star_style: starStyle || "amber"
+      })
+      .select("id")
+      .single();
+
+    if (error) throw error;
+    return data.id;
+  }
+</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>поделись светом</title>
