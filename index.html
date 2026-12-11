@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Поделись светом — Telegram Mini App</title>
+    <!-- Подключение официального SDK Telegram Mini Apps -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- Tailwind CSS для адаптивной верстки -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Шрифт Inter и Manrope для мягкой, теплой типографики -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        :root {
+            --bg-deep: #070b19;
+            --bg-indigo: #0f172a;
+            --ray-gold: #fbbf24;
+            --ray-pink: #f472b6;
+            --ray-cyan: #38bdf8;
+            --sky-brightness: 0;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-deep);
+            color: #f8fafc;
+            overflow-x: hidden;
+            min-height: 100vh;
+            transition: background 1.5s ease;
+        }
+
+        /* Динамическое просветление неба при достижении рубежей (20, 100 и т.д.) */
+        body.milestone-glow {
+            background: radial-gradient(circle at 50% 20%, #1e294b 0%, #0b1124 55%, #060914 100%);
+        }
+
+        #starfield {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            pointer-events: none;
+        }
+
+        /* Эффект матового стекла (Glassmorphism) */
+        .glass-card {
+            background: rgba(15, 23, 42, 0.58);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.6);
+        }
+
+        .glass-pill {
+            background: rgba(30, 41, 59, 0.65);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        /* Пульсирующая центральная звезда */
+        .star-orb {
+            position: relative;
+            width: 96px;
+            height: 96px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .star-orb::before {
+            content: '';
+            position: absolute;
+            inset: -18px;
+            border-radius: 50%;
+            background: var(--orb-glow, radial-gradient(circle, rgba(251,191,36,0.45) 0%, rgba(251,191,36,0) 70%));
+            animation: pulse-aura 3.2s infinite ease-in-out;
+            z-index: -1;
+        }
+
+        @keyframes pulse-aura {
+            0%, 100% { transform: scale(0.95); opacity: 0.75; }
+            50% { transform: scale(1.18); opacity: 1; }
+        }
+
+        /* Анимация улетающей звезды при отправке */
+        @keyframes fly-to-sky {
+            0% {
+                transform: translateY(0) scale(1);
+                opacity: 1;
+            }
+            40% {
+                transform: translateY(-40px) scale(1.25);
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(-420px) scale(0.15);
+                opacity: 0;
+            }
+        }
+
+        .flying-star {
+            animation: fly-to-sky 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* Плавное появление модальных окон и экранов */
+        @keyframes fade-up {
+            from { opacity: 0; transform: translateY(16px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .animate-fade-up {
+            animation: fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Скрытие скроллбара для горизонтальных чипсов */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Кнопка с теплым свечением */
+        .btn-radiant {
+            background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 50%, #f97316 100%);
+            color: #090d16;
+            font-weight: 600;
+            box-shadow: 0 8px 25px -4px rgba(245, 158, 11, 0.45);
+            transition: transform 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        .btn-radiant:active {
+            transform: scale(0.97);
+            box-shadow: 0 4px 15px -2px rgba(245, 158, 11, 0.35);
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-amber-400/30 selection:text-amber-200">
+
+    <!-- Живое звездное небо (Canvas) -->
+    <canvas id="starfield"></canvas>
+
+    <!-- Баннер достижения рубежа (20, 100, 150...) -->
+    <div id="milestone-banner" class="fixed top-4 left-4 right-4 z-50 hidden">
+        <div class="glass-card rounded-2xl p-4 border-amber-400/40 bg-gradient-to-r from-amber-500/20 via-slate-900/90 to-amber-500/20 text-center shadow-2xl animate-fade-up">
+            <div class="text-2xl mb-1">✨🌟✨</div>
+            <h3 id="milestone-title" class="text-base font-bold text-amber-300">Новый рубеж света!</h3>
+            <p id="milestone-desc" class="text-xs text-slate-200 mt-1 leading-relaxed">
+                Благодаря вам в мире стало на 100 лучиков теплее. Небо сияет ярче!
+            </p>
+        </div>
+    </div>
+
+    <!-- Всплывающее уведомление (Toast) вместо alert() -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 transform translate-y-4">
+        <div class="glass-pill px-4 py-2.5 rounded-full text-xs font-medium text-amber-200 shadow-lg flex items-center gap-2 whitespace-nowrap border border-amber-400/25">
+            <span id="toast-icon">✨</span>
+            <span id="toast-text">Ссылка скопирована</span>
+        </div>
+    </div>
+
+    <!-- ОСНОВНОЙ КОНТЕЙНЕР ПРИЛОЖЕНИЯ -->
+    <main class="relative z-10 max-w-md mx-auto min-h-screen flex flex-col justify-between px-4 py-5">
+
+        <!-- ВЕРХНЯЯ ПАНЕЛЬ: Приветствие и счетчики -->
+        <header class="space-y-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="inline-block w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+                    <span class="text-xs font-medium tracking-wider uppercase text-amber-300/90">Поделись светом</span>
+                </div>
+                <div class="glass-pill px-3 py-1 rounded-full text-xs text-slate-300 flex items-center gap-1.5">
+                    <span>Твоих лучиков:</span>
+                    <strong id="personal-count" class="text-amber-300 font-semibold">0</strong>
+                </div>
+            </div>
+
+            <!-- Карточка общего счетчика -->
+            <div class="glass-card rounded-2xl p-4 text-center relative overflow-hidden">
+                <div class="absolute -top-10 -right-10 w-28 h-28 bg-amber-400/10 rounded-full blur-2xl pointer-events-none"></div>
+                <p class="text-xs text-slate-400 mb-1">Привет, <span id="user-name" class="text-slate-200 font-medium">Друг</span>! Мы вместе отправили:</p>
+                <div class="flex items-baseline justify-center gap-2">
+                    <span id="global-count" class="text-3xl sm:text-4xl font-bold bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 bg-clip-text text-transparent transition-all duration-300">98</span>
+                    <span id="global-label" class="text-sm text-amber-200/90 font-medium">лучиков света</span>
+                </div>
+
+                <!-- Прогресс-бар до следующего рубежа (например, 100) -->
+                <div class="mt-3">
+                    <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                        <span>До следующего сияния неба</span>
+                        <span id="next-milestone-label" class="text-amber-300/90">98 / 100</span>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-800/90 rounded-full overflow-hidden">
+                        <div id="milestone-progress" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 rounded-full transition-all duration-500" style="width: 98%;"></div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- ЭКРАН 1: СОЗДАНИЕ И ОТПРАВКА ЛУЧИКА -->
+        <section id="screen-compose" class="my-4 space-y-4 animate-fade-up">
+            <!-- Интерактивная звезда в центре -->
+            <div class="flex flex-col items-center justify-center py-2">
+                <div id="star-orb" class="star-orb" style="--orb-glow: radial-gradient(circle, rgba(251,191,36,0.5) 0%, rgba(251,191,36,0) 70%);">
+                    <!-- SVG Звезда -->
+                    <svg id="star-svg" class="w-16 h-16 text-amber-300 drop-shadow-[0_0_15px_rgba(251,191,36,0.8)] transition-colors duration-500" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 1L14.8 8.6L22.5 11.5L14.8 14.4L12 22L9.2 14.4L1.5 11.5L9.2 8.6L12 1Z"/>
+                    </svg>
+                </div>
+                <p id="star-meaning" class="text-xs text-amber-200/90 font-medium mt-2">Теплый янтарь — лучик поддержки</p>
+            </div>
+
+            <!-- Выбор оттенка света -->
+            <div class="grid grid-cols-3 gap-2">
+                <button type="button" onclick="selectStarType('amber')" data-type="amber" class="star-type-btn glass-pill rounded-xl p-2.5 text-center border border-amber-400/60 bg-amber-400/10 transition-all">
+                    <div class="w-4 h-4 rounded-full bg-amber-400 mx-auto mb-1 shadow-[0_0_10px_#fbbf24]"></div>
+                    <div class="text-[11px] font-medium text-slate-100">Янтарь</div>
+                    <div class="text-[10px] text-slate-400">Поддержка</div>
+                </button>
+                <button type="button" onclick="selectStarType('rose')" data-type="rose" class="star-type-btn glass-pill rounded-xl p-2.5 text-center border border-transparent hover:border-white/15 transition-all">
+                    <div class="w-4 h-4 rounded-full bg-pink-400 mx-auto mb-1 shadow-[0_0_10px_#f472b6]"></div>
+                    <div class="text-[11px] font-medium text-slate-100">Рассвет</div>
+                    <div class="text-[10px] text-slate-400">Благодарность</div>
+                </button>
+                <button type="button" onclick="selectStarType('cyan')" data-type="cyan" class="star-type-btn glass-pill rounded-xl p-2.5 text-center border border-transparent hover:border-white/15 transition-all">
+                    <div class="w-4 h-4 rounded-full bg-sky-400 mx-auto mb-1 shadow-[0_0_10px_#38bdf8]"></div>
+                    <div class="text-[11px] font-medium text-slate-100">Сияние</div>
+                    <div class="text-[10px] text-slate-400">Вдохновение</div>
+                </button>
+            </div>
+
+            <!-- Форма личного послания -->
+            <div class="glass-card rounded-2xl p-4 space-y-3">
+                <div>
+                    <label for="recipient-input" class="block text-[11px] text-slate-400 mb-1">Для кого этот лучик? (необязательно)</label>
+                    <input id="recipient-input" type="text" maxlength="32" placeholder="Например: Маме, Саше или тайному другу..."
+                        class="w-full bg-slate-900/70 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400/50 transition-colors">
+                </div>
+
+                <div>
+                    <label for="message-input" class="block text-[11px] text-slate-400 mb-1">Твои теплые слова</label>
+                    <textarea id="message-input" rows="2" maxlength="140" placeholder="Напиши пару строк, которые согреют человека..."
+                        class="w-full bg-slate-900/70 border border-white/10 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400/50 transition-colors resize-none">Пусть этот маленький лучик напомнит, что ты не один и у тебя всё получится ✨</textarea>
+                </div>
+
+                <!-- Быстрые чипсы-подсказки -->
+                <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                    <button type="button" onclick="applyPreset('Ты справишься, я рядом ✨')" class="shrink-0 text-[11px] bg-white/5 hover:bg-white/10 active:bg-amber-400/20 text-slate-300 px-2.5 py-1.5 rounded-lg border border-white/5 transition-colors">
+                        Ты справишься ✨
+                    </button>
+                    <button type="button" onclick="applyPreset('Спасибо, что ты есть в моей жизни 💛')" class="shrink-0 text-[11px] bg-white/5 hover:bg-white/10 active:bg-amber-400/20 text-slate-300 px-2.5 py-1.5 rounded-lg border border-white/5 transition-colors">
+                        Спасибо, что ты есть 💛
+                    </button>
+                    <button type="button" onclick="applyPreset('Обнимаю мысленно! Пусть день будет светлым ☀️')" class="shrink-0 text-[11px] bg-white/5 hover:bg-white/10 active:bg-amber-400/20 text-slate-300 px-2.5 py-1.5 rounded-lg border border-white/5 transition-colors">
+                        Обнимаю мысленно ☀️
+                    </button>
+                </div>
+
+                <!-- Главная кнопка действия -->
+                <button type="button" onclick="sendRay()" class="btn-radiant w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 cursor-pointer">
+                    <span>Зажечь и отправить лучик</span>
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+                    </svg>
+                </button>
+            </div>
+        </section>
+
+        <!-- ЭКРАН 2: ЛУЧИК ОТПРАВЛЕН (Карточка для пересылки другу в Telegram) -->
+        <section id="screen-sent" class="hidden my-4 space-y-4 animate-fade-up">
+            <div class="glass-card rounded-2xl p-5 text-center space-y-4 border-amber-400/30">
+                <div class="w-16 h-16 rounded-full bg-amber-400/15 border border-amber-400/30 flex items-center justify-center mx-auto text-3xl shadow-[0_0_30px_rgba(251,191,36,0.3)]">
+                    🌟
+                </div>
+                <div>
+                    <h2 class="text-lg font-semibold text-white">Лучик зажжен в общем небе!</h2>
+                    <p class="text-xs text-slate-300 mt-1 leading-relaxed">
+                        Теперь передай эту персональную звезду другу в Telegram — когда он откроет её, увидит твоё послание.
+                    </p>
+                </div>
+
+                <!-- Превью открытки -->
+                <div class="bg-slate-950/60 rounded-xl p-3.5 text-left border border-white/10 space-y-1.5">
+                    <div class="flex items-center justify-between text-[11px] text-amber-300/90">
+                        <span>Личный лучик <span id="sent-recipient-badge">для друга</span></span>
+                        <span>От: <span id="sent-sender-badge">Тебя</span></span>
+                    </div>
+                    <p id="sent-message-preview" class="text-xs text-slate-200 italic leading-relaxed">«...»</p>
+                </div>
+
+                <!-- Кнопки отправки через Telegram -->
+                <div class="space-y-2.5 pt-1">
+                    <button type="button" onclick="shareToTelegram()" class="btn-radiant w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
+                        </svg>
+                        <span>Отправить другу в Telegram</span>
+                    </button>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="copyShareLink()" class="glass-pill py-2.5 px-3 rounded-xl text-xs font-medium text-slate-200 hover:bg-white/10 transition-colors">
+                            Скопировать ссылку
+                        </button>
+                        <button type="button" onclick="previewReceivedMode()" class="glass-pill py-2.5 px-3 rounded-xl text-xs font-medium text-amber-300 hover:bg-amber-400/10 border border-amber-400/25 transition-colors">
+                            Как увидит друг ✨
+                        </button>
+                    </div>
+                </div>
+
+                <button type="button" onclick="resetToCompose()" class="text-xs text-slate-400 hover:text-slate-200 pt-1 inline-block">
+                    ← Зажечь ещё один лучик
+                </button>
+            </div>
+        </section>
+
+        <!-- ЭКРАН 3: ПОЛУЧЕНИЕ ПЕРСОНАЛЬНОГО ЛУЧИКА (Входящая звезда) -->
+        <section id="screen-received" class="hidden my-4 space-y-4 animate-fade-up">
+            <div class="glass-card rounded-2xl p-6 text-center space-y-5 relative overflow-hidden border-amber-300/35">
+                <div class="absolute inset-0 bg-gradient-to-b from-amber-400/10 via-transparent to-transparent pointer-events-none"></div>
+
+                <div class="text-xs uppercase tracking-widest text-amber-300/90 font-medium">
+                    Личное послание света
+                </div>
+
+                <!-- Сияющая полученная звезда -->
+                <div class="flex justify-center py-2">
+                    <div id="received-orb" class="star-orb" style="--orb-glow: radial-gradient(circle, rgba(251,191,36,0.6) 0%, rgba(251,191,36,0) 70%);">
+                        <svg id="received-star-svg" class="w-20 h-20 text-amber-300 drop-shadow-[0_0_22px_rgba(251,191,36,0.9)]" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M12 1L14.8 8.6L22.5 11.5L14.8 14.4L12 22L9.2 14.4L1.5 11.5L9.2 8.6L12 1Z"/>
+                        </svg>
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <h2 class="text-xl font-bold text-white leading-snug">
+                        Тебе прилетел лучик света от <span id="received-from" class="text-amber-300">Анны</span>
+                    </h2>
+                    <div class="bg-slate-950/50 rounded-2xl p-4 border border-white/10 mt-3">
+                        <p id="received-text" class="text-sm text-slate-100 leading-relaxed font-normal">
+                            «Пусть этот маленький лучик напомнит, что ты не один и у тебя всё получится ✨»
+                        </p>
+                    </div>
+                </div>
+
+                <div class="space-y-2.5 pt-2">
+                    <button type="button" onclick="replyWithLight()" class="btn-radiant w-full py-3.5 rounded-xl text-sm flex items-center justify-center gap-2">
+                        <span>Отправить свет в ответ ✨</span>
+                    </button>
+                    <button type="button" onclick="resetToCompose()" class="w-full py-2.5 text-xs text-slate-400 hover:text-slate-200">
+                        Перейти на главный экран
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- НИЖНЯЯ ПАНЕЛЬ: Живое небо (лента последних лучиков) и демо-переключатель -->
+        <footer class="space-y-2.5 pt-2">
+            <div class="glass-pill rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span id="live-dot" class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+                    <p id="live-feed-text" class="text-xs text-slate-300 truncate">
+                        Анна отправила лучик поддержки • только что
+                    </p>
+                </div>
+                <button type="button" onclick="openDemoIncoming()" class="shrink-0 text-[11px] text-amber-300/90 hover:text-amber-200 underline decoration-amber-400/40 underline-offset-2">
+                    Демо: входящий
+                </button>
+            </div>
+        </footer>
+
+    </main>
+
+    <!-- Скрытое поле для надежного копирования в буфер обмена в iFrame -->
+    <textarea id="clipboard-helper" class="fixed -left-[9999px] top-0 opacity-0" readonly></textarea>
+
+    <script>
+        // ==========================================
+        // 1. ИНИЦИАЛИЗАЦИЯ TELEGRAM WEBAPP SDK
+        // ==========================================
+        const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+
+        let currentUserName = 'Друг';
+
+        if (tg) {
+            tg.ready();
+            tg.expand(); // Разворачиваем Mini App на всю высоту экрана
+            try {
+                tg.setHeaderColor('#070b19');
+                tg.setBackgroundColor('#070b19');
+            } catch (e) {
+                console.log('Header color unsupported in this client version');
+            }
+
+            // Получаем имя пользователя из Telegram
+            if (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.first_name) {
+                currentUserName = tg.initDataUnsafe.user.first_name;
+            }
+        }
+
+        // Тактильный отклик (вибрация в Telegram)
+        function triggerHaptic(type = 'light') {
+            if (tg && tg.HapticFeedback) {
+                try {
+                    if (type === 'success') {
+                        tg.HapticFeedback.notificationOccurred('success');
+                    } else {
+                        tg.HapticFeedback.impactOccurred(type);
+                    }
+                } catch (e) {}
+            }
+        }
+
+        // ==========================================
+        // 2. СОСТОЯНИЕ ПРИЛОЖЕНИЯ И СЧЕТЧИКИ
+        // ==========================================
+        // Стартуем с 98, чтобы пользователь мог за 2 клика увидеть рубеж в 100 лучиков!
+        const state = {
+            globalCount: parseInt(localStorage.getItem('light_global_count')) || 98,
+            personalCount: parseInt(localStorage.getItem('light_personal_count')) || 0,
+            selectedType: 'amber',
+            lastSentRay: null
+        };
+
+        const STAR_TYPES = {
+            amber: {
+                name: 'Теплый янтарь',
+                meaning: 'Теплый янтарь — лучик поддержки',
+                colorClass: 'text-amber-300',
+                hex: '#fbbf24',
+                glow: 'radial-gradient(circle, rgba(251,191,36,0.55) 0%, rgba(251,191,36,0) 70%)'
+            },
+            rose: {
+                name: 'Нежный рассвет',
+                meaning: 'Нежный рассвет — лучик благодарности',
+                colorClass: 'text-pink-300',
+                hex: '#f472b6',
+                glow: 'radial-gradient(circle, rgba(244,114,182,0.55) 0%, rgba(244,114,182,0) 70%)'
+            },
+            cyan: {
+                name: 'Северное сияние',
+                meaning: 'Северное сияние — лучик вдохновения',
+                colorClass: 'text-sky-300',
+                hex: '#38bdf8',
+                glow: 'radial-gradient(circle, rgba(56,189,248,0.55) 0%, rgba(56,189,248,0) 70%)'
+            }
+        };
+
+        // Склонение слова "лучик"
+        function pluralizeRays(n) {
+            const mod10 = n % 10;
+            const mod100 = n % 100;
+            if (mod10 === 1 && mod100 !== 11) return 'лучик света';
+            if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'лучика света';
+            return 'лучиков света';
+        }
+
+        // Вычисление следующего красивого рубежа (20, 50, 100, 150, 200...)
+        function getNextMilestone(count) {
+            if (count < 20) return 20;
+            if (count < 50) return 50;
+            return Math.floor(count / 50) * 50 + 50;
+        }
+
+        function getPrevMilestone(count) {
+            if (count < 20) return 0;
+            if (count < 50) return 20;
+            return Math.floor(count / 50) * 50;
+        }
+
+        function updateCountersUI(isMilestoneReached = false) {
+            const globalEl = document.getElementById('global-count');
+            const labelEl = document.getElementById('global-label');
+            const personalEl = document.getElementById('personal-count');
+            const nextLabelEl = document.getElementById('next-milestone-label');
+            const progressEl = document.getElementById('milestone-progress');
+
+            globalEl.textContent = state.globalCount;
+            labelEl.textContent = pluralizeRays(state.globalCount);
+            personalEl.textContent = state.personalCount;
+
+            const nextM = getNextMilestone(state.globalCount);
+            const prevM = getPrevMilestone(state.globalCount);
+            const progressPercent = Math.min(100, Math.max(5, ((state.globalCount - prevM) / (nextM - prevM)) * 100));
+
+            nextLabelEl.textContent = `${state.globalCount} / ${nextM}`;
+            progressEl.style.width = `${progressPercent}%`;
+
+            // Если достигнут красивый рубеж (20, 50, 100, 150...)
+            if (isMilestoneReached || state.globalCount >= 100) {
+                document.body.classList.add('milestone-glow');
+                starBoostMultiplier = 1.6;
+            }
+
+            if (isMilestoneReached) {
+                showMilestoneCelebration(state.globalCount);
+            }
+        }
+
+        function showMilestoneCelebration(milestoneNumber) {
+            triggerHaptic('success');
+            launchShootingStars(14); // Запускаем звездопад на Canvas
+
+            const banner = document.getElementById('milestone-banner');
+            const title = document.getElementById('milestone-title');
+            const desc = document.getElementById('milestone-desc');
+
+            title.textContent = `✨ Мы достигли ${milestoneNumber} ${pluralizeRays(milestoneNumber)}!`;
+            desc.textContent = `Благодаря каждому из вас ночное небо стало светлее. Продолжайте делиться теплом!`;
+
+            banner.classList.remove('hidden');
+            setTimeout(() => {
+                banner.classList.add('hidden');
+            }, 5500);
+        }
+
+        // ==========================================
+        // 3. ВЫБОР ЗВЕЗДЫ И ОТПРАВКА ЛУЧИКА
+        // ==========================================
+        function selectStarType(type) {
+            triggerHaptic('light');
+            state.selectedType = type;
+            const info = STAR_TYPES[type];
+
+            // Обновляем центральную звезду
+            const orb = document.getElementById('star-orb');
+            const svg = document.getElementById('star-svg');
+            const meaning = document.getElementById('star-meaning');
+
+            orb.style.setProperty('--orb-glow', info.glow);
+            svg.className = `w-16 h-16 ${info.colorClass} transition-colors duration-500`;
+            svg.style.filter = `drop-shadow(0 0 16px ${info.hex})`;
+            meaning.textContent = info.meaning;
+
+            // Подсветка выбранной кнопки
+            document.querySelectorAll('.star-type-btn').forEach(btn => {
+                if (btn.dataset.type === type) {
+                    btn.classList.add('border-amber-400/60', 'bg-white/10');
+                    btn.classList.remove('border-transparent');
+                } else {
+                    btn.classList.remove('border-amber-400/60', 'bg-white/10');
+                    btn.classList.add('border-transparent');
+                }
+            });
+        }
+
+        function applyPreset(text) {
+            triggerHaptic('light');
+            const input = document.getElementById('message-input');
+            input.value = text;
+        }
+
+        function sendRay() {
+            const msgInput = document.getElementById('message-input');
+            const recInput = document.getElementById('recipient-input');
+
+            const message = msgInput.value.trim() || 'Пусть этот маленький лучик согреет тебя сегодня ✨';
+            const recipient = recInput.value.trim();
+
+            triggerHaptic('medium');
+
+            // Анимация взлетающей звезды
+            const starSvg = document.getElementById('star-svg');
+            starSvg.classList.add('flying-star');
+            launchShootingStars(4);
+
+            // Сохраняем данные отправленного лучика
+            state.lastSentRay = {
+                from: currentUserName,
+                to: recipient,
+                text: message,
+                type: state.selectedType
+            };
+
+            // Увеличиваем счетчики
+            state.globalCount += 1;
+            state.personalCount += 1;
+            localStorage.setItem('light_global_count', state.globalCount);
+            localStorage.setItem('light_personal_count', state.personalCount);
+
+            // Проверяем, достигнут ли круглый рубеж (20, 50, 100, 150, 200...)
+            const isMilestone = (state.globalCount === 20 || state.globalCount % 50 === 0);
+
+            // Обновляем живую ленту
+            const feedEl = document.getElementById('live-feed-text');
+            feedEl.textContent = `${currentUserName} зажёг(ла) лучик света • только что`;
+
+            setTimeout(() => {
+                starSvg.classList.remove('flying-star');
+                updateCountersUI(isMilestone);
+                showSentScreen();
+            }, 650);
+        }
+
+        function showSentScreen() {
+            document.getElementById('screen-compose').classList.add('hidden');
+            document.getElementById('screen-received').classList.add('hidden');
+            document.getElementById('screen-sent').classList.remove('hidden');
+
+            const ray = state.lastSentRay;
+            document.getElementById('sent-sender-badge').textContent = ray.from;
+            document.getElementById('sent-recipient-badge').textContent = ray.to ? `для: ${ray.to}` : 'для друга';
+            document.getElementById('sent-message-preview').textContent = `«${ray.text}»`;
+        }
+
+        function resetToCompose() {
+            triggerHaptic('light');
+            document.getElementById('screen-sent').classList.add('hidden');
+            document.getElementById('screen-received').classList.add('hidden');
+            document.getElementById('screen-compose').classList.remove('hidden');
+        }
+
+        // Генерация персональной ссылки с закодированным посланием
+        function buildShareUrl() {
+            const ray = state.lastSentRay || {
+                from: currentUserName,
+                text: 'Отправляю тебе лучик света и тепла ✨',
+                type: 'amber'
+            };
+            const url = new URL(window.location.href.split('?')[0]);
+            url.searchParams.set('from', ray.from);
+            url.searchParams.set('text', ray.text);
+            url.searchParams.set('type', ray.type);
+            return url.toString();
+        }
+
+        function shareToTelegram() {
+            triggerHaptic('light');
+            const shareUrl = buildShareUrl();
+            const ray = state.lastSentRay;
+            const shareText = `✨ ${ray.from} отправил(а) тебе личный лучик света! Нажми, чтобы открыть послание:`;
+            const telegramShareLink = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(shareText)}`;
+
+            if (tg && tg.openTelegramLink) {
+                tg.openTelegramLink(telegramShareLink);
+            } else {
+                window.open(telegramShareLink, '_blank');
+            }
+        }
+
+        function copyShareLink() {
+            triggerHaptic('light');
+            const shareUrl = buildShareUrl();
+            const helper = document.getElementById('clipboard-helper');
+            helper.value = shareUrl;
+            helper.select();
+            try {
+                document.execCommand('copy');
+                showToast('Персональная ссылка на лучик скопирована ✨');
+            } catch (err) {
+                showToast('Не удалось скопировать ссылку');
+            }
+        }
+
+        // ==========================================
+        // 4. ЭКРАН ПОЛУЧЕНИЯ ЛУЧИКА (ВХОДЯЩИЙ СВЕТ)
+        // ==========================================
+        function openReceivedScreen(fromName, messageText, starType = 'amber') {
+            triggerHaptic('success');
+            const info = STAR_TYPES[starType] || STAR_TYPES.amber;
+
+            document.getElementById('screen-compose').classList.add('hidden');
+            document.getElementById('screen-sent').classList.add('hidden');
+            document.getElementById('screen-received').classList.remove('hidden');
+
+            document.getElementById('received-from').textContent = fromName;
+            document.getElementById('received-text').textContent = `«${messageText}»`;
+
+            const orb = document.getElementById('received-orb');
+            const svg = document.getElementById('received-star-svg');
+            orb.style.setProperty('--orb-glow', info.glow);
+            svg.className = `w-20 h-20 ${info.colorClass}`;
+            svg.style.filter = `drop-shadow(0 0 22px ${info.hex})`;
+
+            launchShootingStars(6);
+        }
+
+        function previewReceivedMode() {
+            const ray = state.lastSentRay;
+            if (ray) {
+                openReceivedScreen(ray.from, ray.text, ray.type);
+            }
+        }
+
+        function openDemoIncoming() {
+            openReceivedScreen(
+                'Анны',
+                'Захотелось отправить тебе немного тепла сегодня. Помни, что твой свет очень важен для этого мира 💛',
+                'amber'
+            );
+        }
+
+        function replyWithLight() {
+            const senderName = document.getElementById('received-from').textContent;
+            resetToCompose();
+            document.getElementById('recipient-input').value = senderName;
+            document.getElementById('message-input').value = 'Спасибо за тепло! Отправляю тебе ответный лучик света ✨';
+            showToast(`Отвечаем лучиком для: ${senderName}`);
+        }
+
+        // Проверка URL-параметров при открытии по ссылке от друга
+        function checkIncomingRayFromUrl() {
+            const params = new URLSearchParams(window.location.search);
+            const from = params.get('from');
+            const text = params.get('text');
+            const type = params.get('type') || 'amber';
+
+            if (from && text) {
+                openReceivedScreen(from, text, type);
+            }
+        }
+
+        // ==========================================
+        // 5. ЖИВАЯ ЛЕНТА И УВЕДОМЛЕНИЯ
+        // ==========================================
+        const LIVE_EVENTS = [
+            'Мария отправила лучик поддержки • только что',
+            'Дмитрий зажёг звезду благодарности • 1 мин назад',
+            'Елена поделилась лучиком вдохновения • 2 мин назад',
+            'Алексей отправил тепло другу • 3 мин назад',
+            'София зажгла янтарную звезду • только что'
+        ];
+        let liveIdx = 0;
+
+        setInterval(() => {
+            liveIdx = (liveIdx + 1) % LIVE_EVENTS.length;
+            const feedEl = document.getElementById('live-feed-text');
+            feedEl.style.opacity = '0';
+            setTimeout(() => {
+                feedEl.textContent = LIVE_EVENTS[liveIdx];
+                feedEl.style.opacity = '1';
+            }, 300);
+        }, 6000);
+
+        let toastTimeout;
+        function showToast(text, icon = '✨') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-text').textContent = text;
+            document.getElementById('toast-icon').textContent = icon;
+
+            toast.classList.remove('opacity-0', 'translate-y-4');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-4');
+            }, 2800);
+        }
+
+        // ==========================================
+        // 6. АНИМИРОВАННОЕ ЗВЕЗДНОЕ НЕБО (CANVAS)
+        // ==========================================
+        const canvas = document.getElementById('starfield');
+        const ctx = canvas.getContext('2d');
+        let stars = [];
+        let shootingStars = [];
+        let starBoostMultiplier = 1;
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            initStars();
+        }
+
+        function initStars() {
+            stars = [];
+            const count = Math.floor((canvas.width * canvas.height) / 4500);
+            for (let i = 0; i < count; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    radius: Math.random() * 1.6 + 0.3,
+                    alpha: Math.random(),
+                    speed: (Math.random() * 0.015 + 0.004) * (Math.random() < 0.5 ? 1 : -1),
+                    isGold: Math.random() < 0.22
+                });
+            }
+        }
+
+        function launchShootingStars(count = 3) {
+            for (let i = 0; i < count; i++) {
+                setTimeout(() => {
+                    shootingStars.push({
+                        x: Math.random() * canvas.width * 0.85,
+                        y: Math.random() * canvas.height * 0.35,
+                        len: Math.random() * 70 + 40,
+                        speed: Math.random() * 7 + 6,
+                        angle: Math.PI / 4 + (Math.random() * 0.2 - 0.1),
+                        alpha: 1
+                    });
+                }, i * 180);
+            }
+        }
+
+        function animateSky() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Отрисовка мерцающих звезд
+            for (let s of stars) {
+                s.alpha += s.speed * starBoostMultiplier;
+                if (s.alpha >= 1) {
+                    s.alpha = 1;
+                    s.speed = -Math.abs(s.speed);
+                } else if (s.alpha <= 0.15) {
+                    s.alpha = 0.15;
+                    s.speed = Math.abs(s.speed);
+                }
+
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+                if (s.isGold) {
+                    ctx.fillStyle = `rgba(253, 224, 71, ${s.alpha})`;
+                } else {
+                    ctx.fillStyle = `rgba(226, 232, 240, ${s.alpha * 0.85})`;
+                }
+                ctx.fill();
+            }
+
+            // Отрисовка падающих звезд (лучиков)
+            for (let i = shootingStars.length - 1; i >= 0; i--) {
+                const st = shootingStars[i];
+                const endX = st.x - Math.cos(st.angle) * st.len;
+                const endY = st.y - Math.sin(st.angle) * st.len;
+
+                const grad = ctx.createLinearGradient(st.x, st.y, endX, endY);
+                grad.addColorStop(0, `rgba(253, 224, 71, ${st.alpha})`);
+                grad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+
+                ctx.beginPath();
+                ctx.strokeStyle = grad;
+                ctx.lineWidth = 2;
+                ctx.moveTo(st.x, st.y);
+                ctx.lineTo(endX, endY);
+                ctx.stroke();
+
+                st.x += Math.cos(st.angle) * st.speed;
+                st.y += Math.sin(st.angle) * st.speed;
+                st.alpha -= 0.018;
+
+                if (st.alpha <= 0 || st.x > canvas.width + 100 || st.y > canvas.height + 100) {
+                    shootingStars.splice(i, 1);
+                }
+            }
+
+            requestAnimationFrame(animateSky);
+        }
+
+        // Запуск при загрузке страницы
+        window.addEventListener('resize', resizeCanvas);
+        window.onload = function () {
+            document.getElementById('user-name').textContent = currentUserName;
+            resizeCanvas();
+            animateSky();
+            updateCountersUI(false);
+            checkIncomingRayFromUrl();
+        };
+    </script>
+</body>
+</html>
