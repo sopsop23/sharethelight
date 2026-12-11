@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>поделись светом — Telegram Mini App</title>
+    <title>поделись светом</title>
     <!-- Подключение официального SDK Telegram Mini Apps -->
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <!-- Tailwind CSS для адаптивной верстки -->
@@ -379,7 +379,7 @@
                     </p>
                 </div>
                 <button type="button" onclick="openDemoIncoming()" class="shrink-0 text-[11px] text-amber-300/90 hover:text-amber-200 underline decoration-amber-400/40 underline-offset-2">
-                    Демо: входящий
+                     входящий
                 </button>
             </div>
         </footer>
@@ -395,7 +395,7 @@
         // ==========================================
         const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 
-        let currentUserName = 'Друг';
+        let currentUserName = 'друн';
 
         if (tg) {
             tg.ready();
@@ -431,7 +431,7 @@
         // ==========================================
         // Стартуем с 98, чтобы пользователь мог за 2 клика увидеть рубеж в 100 лучиков!
         const state = {
-            globalCount: parseInt(localStorage.getItem('light_global_count')) || 98,
+            globalCount: parseInt(localStorage.getItem('light_global_count')) || 0,
             personalCount: parseInt(localStorage.getItem('light_personal_count')) || 0,
             selectedType: 'amber',
             lastSentRay: null
