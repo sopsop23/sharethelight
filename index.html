@@ -31,6 +31,44 @@
     if (error) throw error;
     return data.id;
   }
+    async function loadTotalRays() {
+  const { count, error } = await db
+    .from("rays")
+    .select("*", { count: "exact", head: true });
+
+  if (!error && typeof count === "number") {
+    totalRays = count;
+    updateCounterUI(totalRays); 
+         const rayId = await createRayOnServer({
+  sender_name: senderName,
+  recipient_name: recipientName,
+  message: messageText,
+  star_style: selectedStyle
+  }
+}
+
+async function createRayOnServer(payload) {
+  const { data, error } = await db
+    .from("rays")
+    .insert(payload)
+    .select("id")
+    .single();
+
+  if (error) throw error;
+  await loadTotalRays();
+  return data.id;
+}
+        loadTotalRays();
+
+db.channel("rays-counter")
+  .on(
+    "postgres_changes",
+    { event: "INSERT", schema: "public", table: "rays" },
+    () => {
+      loadTotalRays();
+    }
+  )
+  .subscribe();
 </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
